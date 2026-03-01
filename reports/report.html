@@ -1,0 +1,1355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PhantomScan — VAPT Report: http://rest.vulnweb.com</title>
+  <style>
+    /* ── Reset & Base ────────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:       #0d0f14;
+      --surface:  #161921;
+      --border:   #252a35;
+      --accent:   #7c3aed;
+      --accent2:  #06b6d4;
+      --text:     #e2e8f0;
+      --muted:    #64748b;
+      --crit:     #ef4444;
+      --high:     #f97316;
+      --med:      #eab308;
+      --low:      #22d3ee;
+      --info:     #94a3b8;
+      --ok:       #22c55e;
+      --radius:   10px;
+      --shadow:   0 4px 24px rgba(0,0,0,.4);
+    }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    a { color: var(--accent2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: 'Consolas', 'Fira Code', monospace;
+      font-size: .85em;
+      background: #1e2433;
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: var(--accent2);
+    }
+
+    /* ── Header ─────────────────────────────────────────────────────────── */
+    .header {
+      background: linear-gradient(135deg, #1a0844 0%, #0c1a3a 50%, #0d1f2d 100%);
+      border-bottom: 2px solid var(--accent);
+      padding: 40px 48px 32px;
+      position: relative;
+      overflow: hidden;
+    }
+    .header::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at 80% 0%, rgba(124,58,237,.15) 0%, transparent 60%);
+    }
+    .header-inner { position: relative; z-index: 1; }
+    .logo {
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      background: linear-gradient(90deg, #a78bfa, #38bdf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .logo span { color: #f97316; -webkit-text-fill-color: #f97316; }
+    .tagline { color: var(--muted); font-size: .9rem; margin-top: 2px; }
+    .header-meta {
+      display: flex;
+      gap: 32px;
+      margin-top: 24px;
+      flex-wrap: wrap;
+    }
+    .header-meta-item { display: flex; flex-direction: column; gap: 2px; }
+    .header-meta-label { font-size: .7rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+    .header-meta-value { font-size: .95rem; font-weight: 600; color: var(--text); }
+
+    /* ── Navigation Tabs ─────────────────────────────────────────────────── */
+    .nav {
+      display: flex;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 48px;
+      gap: 4px;
+      overflow-x: auto;
+    }
+    .nav a {
+      display: block;
+      padding: 14px 20px;
+      font-size: .875rem;
+      font-weight: 500;
+      color: var(--muted);
+      border-bottom: 2px solid transparent;
+      white-space: nowrap;
+      transition: color .2s, border-color .2s;
+    }
+    .nav a:hover,
+    .nav a.active {
+      color: var(--text);
+      border-bottom-color: var(--accent);
+      text-decoration: none;
+    }
+
+    /* ── Layout ──────────────────────────────────────────────────────────── */
+    .container { max-width: 1300px; margin: 0 auto; padding: 40px 48px; }
+
+    /* ── Cards ───────────────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      box-shadow: var(--shadow);
+      margin-bottom: 24px;
+    }
+    .card-title {
+      font-size: 1rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .8px;
+      color: var(--muted);
+      margin-bottom: 20px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-title .icon { font-size: 1.1rem; }
+
+    /* ── Risk Score ──────────────────────────────────────────────────────── */
+    .risk-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 32px;
+      align-items: center;
+    }
+    .risk-circle {
+      width: 140px;
+      height: 140px;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border: 6px solid var(--risk-color, var(--accent));
+      box-shadow: 0 0 30px rgba(var(--risk-glow, 124,58,237), .35);
+    }
+    .risk-score-num {
+      font-size: 2.6rem;
+      font-weight: 800;
+      line-height: 1;
+      color: var(--risk-color, var(--accent));
+    }
+    .risk-score-label {
+      font-size: .7rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--muted);
+    }
+    .risk-level-badge {
+      display: inline-block;
+      padding: 6px 18px;
+      border-radius: 999px;
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+    .sev-bars { display: flex; flex-direction: column; gap: 10px; }
+    .sev-bar-row { display: flex; align-items: center; gap: 12px; font-size: .875rem; }
+    .sev-bar-label { width: 70px; color: var(--muted); }
+    .sev-bar-track { flex: 1; height: 8px; background: var(--border); border-radius: 99px; overflow: hidden; }
+    .sev-bar-fill  { height: 100%; border-radius: 99px; }
+    .sev-bar-count { width: 30px; text-align: right; font-weight: 600; }
+
+    /* ── Info Grid ───────────────────────────────────────────────────────── */
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 16px;
+    }
+    .info-item { display: flex; flex-direction: column; gap: 3px; }
+    .info-label { font-size: .7rem; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); }
+    .info-value { font-size: .9rem; color: var(--text); word-break: break-all; }
+
+    /* ── Section Titles ──────────────────────────────────────────────────── */
+    .section-title {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--text);
+      margin: 40px 0 20px;
+      padding-left: 14px;
+      border-left: 3px solid var(--accent);
+    }
+
+    /* ── Severity Badges ─────────────────────────────────────────────────── */
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: .73rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+    }
+    .badge-Critical { background: rgba(239,68,68,.2);  color: var(--crit); border: 1px solid rgba(239,68,68,.4); }
+    .badge-High     { background: rgba(249,115,22,.2); color: var(--high); border: 1px solid rgba(249,115,22,.4); }
+    .badge-Medium   { background: rgba(234,179,8,.2);  color: var(--med);  border: 1px solid rgba(234,179,8,.4); }
+    .badge-Low      { background: rgba(34,211,238,.15);color: var(--low);  border: 1px solid rgba(34,211,238,.3); }
+    .badge-Info     { background: rgba(148,163,184,.1);color: var(--info); border: 1px solid rgba(148,163,184,.2); }
+
+    /* ── Vulnerability Cards ─────────────────────────────────────────────── */
+    .vuln-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 16px;
+      overflow: hidden;
+      transition: box-shadow .2s;
+    }
+    .vuln-card:hover { box-shadow: 0 0 0 1px var(--accent), var(--shadow); }
+    .vuln-header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 16px 20px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .vuln-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: .78rem;
+      font-weight: 700;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .vuln-title { flex: 1; font-weight: 600; font-size: .95rem; }
+    .vuln-category { font-size: .8rem; color: var(--muted); }
+    .vuln-toggle { color: var(--muted); font-size: .8rem; }
+    .vuln-body { display: none; padding: 0 20px 20px; }
+    .vuln-body.open { display: block; }
+    .vuln-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    .vuln-detail { display: flex; flex-direction: column; gap: 4px; }
+    .vuln-detail-label { font-size: .68rem; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+    .vuln-detail-value {
+      font-size: .875rem;
+      background: #1e2433;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      word-break: break-all;
+    }
+    .remediation-box {
+      background: rgba(6,182,212,.05);
+      border: 1px solid rgba(6,182,212,.2);
+      border-radius: 6px;
+      padding: 12px 16px;
+      font-size: .875rem;
+      color: var(--accent2);
+      margin-top: 12px;
+    }
+    .remediation-box strong { display: block; margin-bottom: 4px; color: var(--accent2); }
+
+    /* ── Tables ──────────────────────────────────────────────────────────── */
+    table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+    th {
+      text-align: left;
+      padding: 10px 14px;
+      color: var(--muted);
+      font-size: .72rem;
+      text-transform: uppercase;
+      letter-spacing: .6px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255,255,255,.02);
+    }
+    td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      color: var(--text);
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,.02); }
+
+    /* ── Tags ────────────────────────────────────────────────────────────── */
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: .75rem;
+      background: rgba(124,58,237,.15);
+      color: #a78bfa;
+      border: 1px solid rgba(124,58,237,.25);
+      margin: 2px;
+    }
+
+    /* ── DNS Records ─────────────────────────────────────────────────────── */
+    .dns-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+    .dns-card { background: #1a1f2e; border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+    .dns-type { font-size: .72rem; text-transform: uppercase; letter-spacing: 1px; color: var(--accent2); font-weight: 700; margin-bottom: 8px; }
+    .dns-record { font-size: .82rem; color: var(--muted); margin: 3px 0; font-family: monospace; }
+
+    /* ── Port scan status ────────────────────────────────────────────────── */
+    .port-open   { color: var(--ok); font-weight: 600; }
+    .port-closed { color: var(--muted); }
+
+    /* ── Exec Summary ────────────────────────────────────────────────────── */
+    .exec-para { color: #94a3b8; line-height: 1.8; margin-bottom: 12px; }
+
+    /* ── Footer ──────────────────────────────────────────────────────────── */
+    .footer {
+      text-align: center;
+      padding: 32px;
+      color: var(--muted);
+      font-size: .8rem;
+      border-top: 1px solid var(--border);
+      margin-top: 60px;
+    }
+    .footer strong { color: var(--accent); }
+
+    /* ── Responsive ──────────────────────────────────────────────────────── */
+    @media (max-width: 768px) {
+      .container { padding: 24px 20px; }
+      .header { padding: 28px 20px; }
+      .nav { padding: 0 20px; }
+      .risk-grid { grid-template-columns: 1fr; }
+      .vuln-detail-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Header ─────────────────────────────────────────────────────────────── -->
+<div class="header">
+  <div class="header-inner">
+    <div class="logo">Phantom<span>Scan</span></div>
+    <div class="tagline">Professional Web Application VAPT Report</div>
+    <div class="header-meta">
+      <div class="header-meta-item">
+        <span class="header-meta-label">Target</span>
+        <span class="header-meta-value">http://rest.vulnweb.com</span>
+      </div>
+      <div class="header-meta-item">
+        <span class="header-meta-label">Domain</span>
+        <span class="header-meta-value">rest.vulnweb.com</span>
+      </div>
+      <div class="header-meta-item">
+        <span class="header-meta-label">Scan Date</span>
+        <span class="header-meta-value">2026-02-28 16:59:58</span>
+      </div>
+      <div class="header-meta-item">
+        <span class="header-meta-label">Duration</span>
+        <span class="header-meta-value">6m 39s</span>
+      </div>
+      <div class="header-meta-item">
+        <span class="header-meta-label">Total Findings</span>
+        <span class="header-meta-value">12</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Navigation ─────────────────────────────────────────────────────────── -->
+<nav class="nav">
+  <a href="#executive-summary" class="active">Executive Summary</a>
+  <a href="#risk-score">Risk Score</a>
+  <a href="#vulnerabilities">Vulnerabilities</a>
+  <a href="#recon">Reconnaissance</a>
+  <a href="#enumeration">Enumeration</a>
+  <a href="#remediation">Remediation</a>
+</nav>
+
+<div class="container">
+
+  <!-- ── Executive Summary ────────────────────────────────────────────────── -->
+  <div id="executive-summary"></div>
+  <h2 class="section-title">Executive Summary</h2>
+  <div class="card">
+    <p class="exec-para">
+      This report presents the findings of an automated Vulnerability Assessment &amp; Penetration Test (VAPT)
+      performed against <strong>http://rest.vulnweb.com</strong> using PhantomScan v1.0.0 on <strong>2026-02-28 16:59:58</strong>.
+      The assessment covered three phases: Reconnaissance, Enumeration, and Vulnerability Analysis.
+    </p>
+    <p class="exec-para">
+      A total of <strong>12 findings</strong> were identified,
+      with <strong style="color:var(--crit)">0 Critical</strong>,
+      <strong style="color:var(--high)">3 High</strong>,
+      <strong style="color:var(--med)">2 Medium</strong>,
+      <strong style="color:var(--low)">7 Low</strong>, and
+      <strong style="color:var(--info)">0 Informational</strong> severity issues.
+      The overall risk rating is <strong>Critical</strong> with a score of 77/100.
+    </p>
+    <p class="exec-para">
+      <strong>⚠ Legal Notice:</strong> This report was generated for authorized security testing only.
+      Unauthorized use of this tool against systems you do not own or have explicit permission to test is illegal.
+    </p>
+  </div>
+
+  <!-- ── Risk Score ────────────────────────────────────────────────────────── -->
+  <div id="risk-score"></div>
+  <h2 class="section-title">Risk Score</h2>
+  <div class="card">
+    
+    
+    <div class="risk-grid">
+      <div class="risk-circle" style="--risk-color: #ef4444; border-color: #ef4444; box-shadow: 0 0 30px #ef444444;">
+        <div class="risk-score-num" style="color:#ef4444">77</div>
+        <div class="risk-score-label">/ 100</div>
+      </div>
+      <div>
+        <span class="risk-level-badge badge badge-Critical">Critical Risk</span>
+        <div class="sev-bars">
+          
+          
+          
+          <div class="sev-bar-row">
+            <span class="sev-bar-label">Critical</span>
+            <div class="sev-bar-track">
+              
+              <div class="sev-bar-fill" style="width: 2%; background: #ef4444;"></div>
+            </div>
+            <span class="sev-bar-count" style="color:#ef4444">0</span>
+          </div>
+          
+          
+          <div class="sev-bar-row">
+            <span class="sev-bar-label">High</span>
+            <div class="sev-bar-track">
+              
+              <div class="sev-bar-fill" style="width: 25%; background: #f97316;"></div>
+            </div>
+            <span class="sev-bar-count" style="color:#f97316">3</span>
+          </div>
+          
+          
+          <div class="sev-bar-row">
+            <span class="sev-bar-label">Medium</span>
+            <div class="sev-bar-track">
+              
+              <div class="sev-bar-fill" style="width: 16%; background: #eab308;"></div>
+            </div>
+            <span class="sev-bar-count" style="color:#eab308">2</span>
+          </div>
+          
+          
+          <div class="sev-bar-row">
+            <span class="sev-bar-label">Low</span>
+            <div class="sev-bar-track">
+              
+              <div class="sev-bar-fill" style="width: 58%; background: #22d3ee;"></div>
+            </div>
+            <span class="sev-bar-count" style="color:#22d3ee">7</span>
+          </div>
+          
+          
+          <div class="sev-bar-row">
+            <span class="sev-bar-label">Info</span>
+            <div class="sev-bar-track">
+              
+              <div class="sev-bar-fill" style="width: 2%; background: #64748b;"></div>
+            </div>
+            <span class="sev-bar-count" style="color:#64748b">0</span>
+          </div>
+          
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Vulnerabilities ───────────────────────────────────────────────────── -->
+  <div id="vulnerabilities"></div>
+  <h2 class="section-title">Vulnerability Findings (12)</h2>
+
+  
+    
+    <div class="vuln-card">
+      <div class="vuln-header" onclick="toggleVuln(1)">
+        <div class="vuln-num">1</div>
+        <div>
+          <div class="vuln-title">Missing Strict-Transport-Security</div>
+          <div class="vuln-category">Security Headers</div>
+        </div>
+        <span class="badge badge-High" style="margin-left:auto; margin-right:12px;">High</span>
+        <span class="vuln-toggle" id="toggle-1">▼</span>
+      </div>
+      <div class="vuln-body" id="vuln-body-1">
+        <div class="vuln-detail-grid">
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Affected URL</span>
+            <div class="vuln-detail-value"><a href="http://rest.vulnweb.com" target="_blank">http://rest.vulnweb.com</a></div>
+          </div>
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Category</span>
+            <div class="vuln-detail-value">Security Headers</div>
+          </div>
+          
+          
+          <div class="vuln-detail" style="grid-column: 1/-1;">
+            <span class="vuln-detail-label">Evidence</span>
+            <div class="vuln-detail-value"><code>Header 'Strict-Transport-Security' not present in HTTP response</code></div>
+          </div>
+        </div>
+        <div class="remediation-box">
+          <strong>🔧 Remediation</strong>
+          Add: Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+        </div>
+      </div>
+    </div>
+    
+    <div class="vuln-card">
+      <div class="vuln-header" onclick="toggleVuln(2)">
+        <div class="vuln-num">2</div>
+        <div>
+          <div class="vuln-title">Missing Content-Security-Policy</div>
+          <div class="vuln-category">Security Headers</div>
+        </div>
+        <span class="badge badge-High" style="margin-left:auto; margin-right:12px;">High</span>
+        <span class="vuln-toggle" id="toggle-2">▼</span>
+      </div>
+      <div class="vuln-body" id="vuln-body-2">
+        <div class="vuln-detail-grid">
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Affected URL</span>
+            <div class="vuln-detail-value"><a href="http://rest.vulnweb.com" target="_blank">http://rest.vulnweb.com</a></div>
+          </div>
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Category</span>
+            <div class="vuln-detail-value">Security Headers</div>
+          </div>
+          
+          
+          <div class="vuln-detail" style="grid-column: 1/-1;">
+            <span class="vuln-detail-label">Evidence</span>
+            <div class="vuln-detail-value"><code>Header 'Content-Security-Policy' not present in HTTP response</code></div>
+          </div>
+        </div>
+        <div class="remediation-box">
+          <strong>🔧 Remediation</strong>
+          Define a strict CSP policy. Example: Content-Security-Policy: default-src 'self'
+        </div>
+      </div>
+    </div>
+    
+    <div class="vuln-card">
+      <div class="vuln-header" onclick="toggleVuln(3)">
+        <div class="vuln-num">3</div>
+        <div>
+          <div class="vuln-title">Exposed File: db.sql</div>
+          <div class="vuln-category">Exposed Sensitive Files</div>
+        </div>
+        <span class="badge badge-High" style="margin-left:auto; margin-right:12px;">High</span>
+        <span class="vuln-toggle" id="toggle-3">▼</span>
+      </div>
+      <div class="vuln-body" id="vuln-body-3">
+        <div class="vuln-detail-grid">
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Affected URL</span>
+            <div class="vuln-detail-value"><a href="http://rest.vulnweb.com/db.sql" target="_blank">http://rest.vulnweb.com/db.sql</a></div>
+          </div>
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Category</span>
+            <div class="vuln-detail-value">Exposed Sensitive Files</div>
+          </div>
+          
+          
+          <div class="vuln-detail" style="grid-column: 1/-1;">
+            <span class="vuln-detail-label">Evidence</span>
+            <div class="vuln-detail-value"><code>HTTP 200 — 317 bytes</code></div>
+          </div>
+        </div>
+        <div class="remediation-box">
+          <strong>🔧 Remediation</strong>
+          Restrict access to 'db.sql'. Add deny rules in .htaccess or server config. Remove sensitive files from publicly accessible directories.
+        </div>
+      </div>
+    </div>
+    
+    <div class="vuln-card">
+      <div class="vuln-header" onclick="toggleVuln(4)">
+        <div class="vuln-num">4</div>
+        <div>
+          <div class="vuln-title">Missing X-Frame-Options</div>
+          <div class="vuln-category">Security Headers</div>
+        </div>
+        <span class="badge badge-Medium" style="margin-left:auto; margin-right:12px;">Medium</span>
+        <span class="vuln-toggle" id="toggle-4">▼</span>
+      </div>
+      <div class="vuln-body" id="vuln-body-4">
+        <div class="vuln-detail-grid">
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Affected URL</span>
+            <div class="vuln-detail-value"><a href="http://rest.vulnweb.com" target="_blank">http://rest.vulnweb.com</a></div>
+          </div>
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Category</span>
+            <div class="vuln-detail-value">Security Headers</div>
+          </div>
+          
+          
+          <div class="vuln-detail" style="grid-column: 1/-1;">
+            <span class="vuln-detail-label">Evidence</span>
+            <div class="vuln-detail-value"><code>Header 'X-Frame-Options' not present in HTTP response</code></div>
+          </div>
+        </div>
+        <div class="remediation-box">
+          <strong>🔧 Remediation</strong>
+          Add: X-Frame-Options: DENY  or  SAMEORIGIN
+        </div>
+      </div>
+    </div>
+    
+    <div class="vuln-card">
+      <div class="vuln-header" onclick="toggleVuln(5)">
+        <div class="vuln-num">5</div>
+        <div>
+          <div class="vuln-title">Exposed File: info.php</div>
+          <div class="vuln-category">Exposed Sensitive Files</div>
+        </div>
+        <span class="badge badge-Medium" style="margin-left:auto; margin-right:12px;">Medium</span>
+        <span class="vuln-toggle" id="toggle-5">▼</span>
+      </div>
+      <div class="vuln-body" id="vuln-body-5">
+        <div class="vuln-detail-grid">
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Affected URL</span>
+            <div class="vuln-detail-value"><a href="http://rest.vulnweb.com/info.php" target="_blank">http://rest.vulnweb.com/info.php</a></div>
+          </div>
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Category</span>
+            <div class="vuln-detail-value">Exposed Sensitive Files</div>
+          </div>
+          
+          
+          <div class="vuln-detail" style="grid-column: 1/-1;">
+            <span class="vuln-detail-label">Evidence</span>
+            <div class="vuln-detail-value"><code>HTTP 200 — 84142 bytes</code></div>
+          </div>
+        </div>
+        <div class="remediation-box">
+          <strong>🔧 Remediation</strong>
+          Restrict access to 'info.php'. Add deny rules in .htaccess or server config. Remove sensitive files from publicly accessible directories.
+        </div>
+      </div>
+    </div>
+    
+    <div class="vuln-card">
+      <div class="vuln-header" onclick="toggleVuln(6)">
+        <div class="vuln-num">6</div>
+        <div>
+          <div class="vuln-title">Missing X-Content-Type-Options</div>
+          <div class="vuln-category">Security Headers</div>
+        </div>
+        <span class="badge badge-Low" style="margin-left:auto; margin-right:12px;">Low</span>
+        <span class="vuln-toggle" id="toggle-6">▼</span>
+      </div>
+      <div class="vuln-body" id="vuln-body-6">
+        <div class="vuln-detail-grid">
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Affected URL</span>
+            <div class="vuln-detail-value"><a href="http://rest.vulnweb.com" target="_blank">http://rest.vulnweb.com</a></div>
+          </div>
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Category</span>
+            <div class="vuln-detail-value">Security Headers</div>
+          </div>
+          
+          
+          <div class="vuln-detail" style="grid-column: 1/-1;">
+            <span class="vuln-detail-label">Evidence</span>
+            <div class="vuln-detail-value"><code>Header 'X-Content-Type-Options' not present in HTTP response</code></div>
+          </div>
+        </div>
+        <div class="remediation-box">
+          <strong>🔧 Remediation</strong>
+          Add: X-Content-Type-Options: nosniff
+        </div>
+      </div>
+    </div>
+    
+    <div class="vuln-card">
+      <div class="vuln-header" onclick="toggleVuln(7)">
+        <div class="vuln-num">7</div>
+        <div>
+          <div class="vuln-title">Missing X-XSS-Protection</div>
+          <div class="vuln-category">Security Headers</div>
+        </div>
+        <span class="badge badge-Low" style="margin-left:auto; margin-right:12px;">Low</span>
+        <span class="vuln-toggle" id="toggle-7">▼</span>
+      </div>
+      <div class="vuln-body" id="vuln-body-7">
+        <div class="vuln-detail-grid">
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Affected URL</span>
+            <div class="vuln-detail-value"><a href="http://rest.vulnweb.com" target="_blank">http://rest.vulnweb.com</a></div>
+          </div>
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Category</span>
+            <div class="vuln-detail-value">Security Headers</div>
+          </div>
+          
+          
+          <div class="vuln-detail" style="grid-column: 1/-1;">
+            <span class="vuln-detail-label">Evidence</span>
+            <div class="vuln-detail-value"><code>Header 'X-XSS-Protection' not present in HTTP response</code></div>
+          </div>
+        </div>
+        <div class="remediation-box">
+          <strong>🔧 Remediation</strong>
+          Add: X-XSS-Protection: 1; mode=block
+        </div>
+      </div>
+    </div>
+    
+    <div class="vuln-card">
+      <div class="vuln-header" onclick="toggleVuln(8)">
+        <div class="vuln-num">8</div>
+        <div>
+          <div class="vuln-title">Missing Referrer-Policy</div>
+          <div class="vuln-category">Security Headers</div>
+        </div>
+        <span class="badge badge-Low" style="margin-left:auto; margin-right:12px;">Low</span>
+        <span class="vuln-toggle" id="toggle-8">▼</span>
+      </div>
+      <div class="vuln-body" id="vuln-body-8">
+        <div class="vuln-detail-grid">
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Affected URL</span>
+            <div class="vuln-detail-value"><a href="http://rest.vulnweb.com" target="_blank">http://rest.vulnweb.com</a></div>
+          </div>
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Category</span>
+            <div class="vuln-detail-value">Security Headers</div>
+          </div>
+          
+          
+          <div class="vuln-detail" style="grid-column: 1/-1;">
+            <span class="vuln-detail-label">Evidence</span>
+            <div class="vuln-detail-value"><code>Header 'Referrer-Policy' not present in HTTP response</code></div>
+          </div>
+        </div>
+        <div class="remediation-box">
+          <strong>🔧 Remediation</strong>
+          Add: Referrer-Policy: strict-origin-when-cross-origin
+        </div>
+      </div>
+    </div>
+    
+    <div class="vuln-card">
+      <div class="vuln-header" onclick="toggleVuln(9)">
+        <div class="vuln-num">9</div>
+        <div>
+          <div class="vuln-title">Missing Permissions-Policy</div>
+          <div class="vuln-category">Security Headers</div>
+        </div>
+        <span class="badge badge-Low" style="margin-left:auto; margin-right:12px;">Low</span>
+        <span class="vuln-toggle" id="toggle-9">▼</span>
+      </div>
+      <div class="vuln-body" id="vuln-body-9">
+        <div class="vuln-detail-grid">
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Affected URL</span>
+            <div class="vuln-detail-value"><a href="http://rest.vulnweb.com" target="_blank">http://rest.vulnweb.com</a></div>
+          </div>
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Category</span>
+            <div class="vuln-detail-value">Security Headers</div>
+          </div>
+          
+          
+          <div class="vuln-detail" style="grid-column: 1/-1;">
+            <span class="vuln-detail-label">Evidence</span>
+            <div class="vuln-detail-value"><code>Header 'Permissions-Policy' not present in HTTP response</code></div>
+          </div>
+        </div>
+        <div class="remediation-box">
+          <strong>🔧 Remediation</strong>
+          Add: Permissions-Policy: geolocation=(), microphone=(), camera=()
+        </div>
+      </div>
+    </div>
+    
+    <div class="vuln-card">
+      <div class="vuln-header" onclick="toggleVuln(10)">
+        <div class="vuln-num">10</div>
+        <div>
+          <div class="vuln-title">Information-Leaking Header: Server</div>
+          <div class="vuln-category">Information Disclosure</div>
+        </div>
+        <span class="badge badge-Low" style="margin-left:auto; margin-right:12px;">Low</span>
+        <span class="vuln-toggle" id="toggle-10">▼</span>
+      </div>
+      <div class="vuln-body" id="vuln-body-10">
+        <div class="vuln-detail-grid">
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Affected URL</span>
+            <div class="vuln-detail-value"><a href="http://rest.vulnweb.com" target="_blank">http://rest.vulnweb.com</a></div>
+          </div>
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Category</span>
+            <div class="vuln-detail-value">Information Disclosure</div>
+          </div>
+          
+          
+          <div class="vuln-detail" style="grid-column: 1/-1;">
+            <span class="vuln-detail-label">Evidence</span>
+            <div class="vuln-detail-value"><code>Server: Apache/2.4.25 (Debian)</code></div>
+          </div>
+        </div>
+        <div class="remediation-box">
+          <strong>🔧 Remediation</strong>
+          Remove or obfuscate the 'Server' response header to prevent server technology disclosure.
+        </div>
+      </div>
+    </div>
+    
+    <div class="vuln-card">
+      <div class="vuln-header" onclick="toggleVuln(11)">
+        <div class="vuln-num">11</div>
+        <div>
+          <div class="vuln-title">Information-Leaking Header: X-Powered-By</div>
+          <div class="vuln-category">Information Disclosure</div>
+        </div>
+        <span class="badge badge-Low" style="margin-left:auto; margin-right:12px;">Low</span>
+        <span class="vuln-toggle" id="toggle-11">▼</span>
+      </div>
+      <div class="vuln-body" id="vuln-body-11">
+        <div class="vuln-detail-grid">
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Affected URL</span>
+            <div class="vuln-detail-value"><a href="http://rest.vulnweb.com" target="_blank">http://rest.vulnweb.com</a></div>
+          </div>
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Category</span>
+            <div class="vuln-detail-value">Information Disclosure</div>
+          </div>
+          
+          
+          <div class="vuln-detail" style="grid-column: 1/-1;">
+            <span class="vuln-detail-label">Evidence</span>
+            <div class="vuln-detail-value"><code>X-Powered-By: PHP/7.1.26</code></div>
+          </div>
+        </div>
+        <div class="remediation-box">
+          <strong>🔧 Remediation</strong>
+          Remove or obfuscate the 'X-Powered-By' response header to prevent server technology disclosure.
+        </div>
+      </div>
+    </div>
+    
+    <div class="vuln-card">
+      <div class="vuln-header" onclick="toggleVuln(12)">
+        <div class="vuln-num">12</div>
+        <div>
+          <div class="vuln-title">Server Banner Disclosure: Apache/2.4.25 (Debian)</div>
+          <div class="vuln-category">Information Disclosure</div>
+        </div>
+        <span class="badge badge-Low" style="margin-left:auto; margin-right:12px;">Low</span>
+        <span class="vuln-toggle" id="toggle-12">▼</span>
+      </div>
+      <div class="vuln-body" id="vuln-body-12">
+        <div class="vuln-detail-grid">
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Affected URL</span>
+            <div class="vuln-detail-value"><a href="http://rest.vulnweb.com" target="_blank">http://rest.vulnweb.com</a></div>
+          </div>
+          <div class="vuln-detail">
+            <span class="vuln-detail-label">Category</span>
+            <div class="vuln-detail-value">Information Disclosure</div>
+          </div>
+          
+          
+          <div class="vuln-detail" style="grid-column: 1/-1;">
+            <span class="vuln-detail-label">Evidence</span>
+            <div class="vuln-detail-value"><code>Server: Apache/2.4.25 (Debian)</code></div>
+          </div>
+        </div>
+        <div class="remediation-box">
+          <strong>🔧 Remediation</strong>
+          Configure your web server to suppress or obscure the Server header.
+        </div>
+      </div>
+    </div>
+    
+  
+
+  <!-- ── Reconnaissance ────────────────────────────────────────────────────── -->
+  <div id="recon"></div>
+  <h2 class="section-title">Phase 1 — Reconnaissance</h2>
+
+  <!-- WHOIS -->
+  <div class="card">
+    <div class="card-title"><span class="icon">🔍</span> WHOIS Information</div>
+    <div class="info-grid">
+      
+      
+      <div class="info-item">
+        <span class="info-label">Registrar</span>
+        <span class="info-value">Gandi SAS</span>
+      </div>
+      
+      
+      
+      <div class="info-item">
+        <span class="info-label">Creation Date</span>
+        <span class="info-value">2010-06-14</span>
+      </div>
+      
+      
+      
+      <div class="info-item">
+        <span class="info-label">Expiration Date</span>
+        <span class="info-value">2027-06-14</span>
+      </div>
+      
+      
+      
+      <div class="info-item">
+        <span class="info-label">Updated Date</span>
+        <span class="info-value">2025-11-17</span>
+      </div>
+      
+      
+      
+      <div class="info-item">
+        <span class="info-label">Name Servers</span>
+        <span class="info-value">ns-105-a.gandi.net, ns-11-b.gandi.net, ns-140-c.gandi.net</span>
+      </div>
+      
+      
+      
+      
+      
+      <div class="info-item">
+        <span class="info-label">Emails</span>
+        <span class="info-value">abuse@support.gandi.net</span>
+      </div>
+      
+      
+      
+      
+      
+      
+      
+    </div>
+  </div>
+
+  <!-- DNS -->
+  <div class="card">
+    <div class="card-title"><span class="icon">🌐</span> DNS Records</div>
+    <div class="dns-grid">
+      
+      
+      <div class="dns-card">
+        <div class="dns-type">A</div>
+        <div class="dns-record">18.215.71.186</div>
+      </div>
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+    </div>
+  </div>
+
+  <!-- Subdomains -->
+  <div class="card">
+    <div class="card-title"><span class="icon">📡</span> Subdomains Discovered (0)</div>
+    
+    <p style="color:var(--muted)">No subdomains discovered</p>
+    
+  </div>
+
+  <!-- Technologies -->
+  <div class="card">
+    <div class="card-title"><span class="icon">⚙</span> Detected Technologies</div>
+    
+      <span class="tag">PHP</span><span class="tag">Apache</span>
+    
+  </div>
+
+  <!-- SSL -->
+  
+  <div class="card">
+    <div class="card-title"><span class="icon">🔒</span> SSL/TLS Certificate</div>
+    <div class="info-grid">
+      
+      
+      <div class="info-item"><span class="info-label">Days Left</span><span class="info-value" style="color:var(--crit)">0</span></div>
+      
+    </div>
+  </div>
+  
+
+  <!-- HTTP Headers -->
+  <div class="card">
+    <div class="card-title"><span class="icon">📋</span> HTTP Response Headers</div>
+    <table>
+      <tr><th>Header</th><th>Value</th></tr>
+      
+      <tr><td><code>Connection</code></td><td>close</td></tr>
+      
+      <tr><td><code>Content-Encoding</code></td><td>gzip</td></tr>
+      
+      <tr><td><code>Content-Length</code></td><td>1116</td></tr>
+      
+      <tr><td><code>Content-Type</code></td><td>text/html; charset=UTF-8</td></tr>
+      
+      <tr><td><code>Date</code></td><td>Sat, 28 Feb 2026 11:30:55 GMT</td></tr>
+      
+      <tr><td><code>Server</code></td><td>Apache/2.4.25 (Debian)</td></tr>
+      
+      <tr><td><code>Vary</code></td><td>Accept-Encoding</td></tr>
+      
+      <tr><td><code>X-Powered-By</code></td><td>PHP/7.1.26</td></tr>
+      
+    </table>
+  </div>
+
+  <!-- ── Enumeration ────────────────────────────────────────────────────────── -->
+  <div id="enumeration"></div>
+  <h2 class="section-title">Phase 2 — Enumeration</h2>
+
+  <!-- Open Ports -->
+  <div class="card">
+    <div class="card-title"><span class="icon">🔌</span> Open Ports (5)</div>
+    
+    <table>
+      <tr><th>Port</th><th>Service</th><th>State</th></tr>
+      
+      <tr>
+        <td><code>21/tcp</code></td>
+        <td>ftp</td>
+        <td class="port-open">OPEN</td>
+      </tr>
+      
+      <tr>
+        <td><code>80/tcp</code></td>
+        <td>http</td>
+        <td class="port-open">OPEN</td>
+      </tr>
+      
+      <tr>
+        <td><code>554/tcp</code></td>
+        <td>rtsp</td>
+        <td class="port-open">OPEN</td>
+      </tr>
+      
+      <tr>
+        <td><code>1723/tcp</code></td>
+        <td>pptp</td>
+        <td class="port-open">OPEN</td>
+      </tr>
+      
+      <tr>
+        <td><code>8081/tcp</code></td>
+        <td>http</td>
+        <td class="port-open">OPEN</td>
+      </tr>
+      
+    </table>
+    
+  </div>
+
+  <!-- Directories -->
+  <div class="card">
+    <div class="card-title"><span class="icon">📂</span> Discovered Paths (5)</div>
+    
+    <table>
+      <tr><th>URL</th><th>Status</th><th>Size</th></tr>
+      
+      <tr>
+        <td><a href="http://rest.vulnweb.com/db" target="_blank">http://rest.vulnweb.com/db</a></td>
+        <td>
+          <span class="badge badge-Low">
+            200
+          </span>
+        </td>
+        <td>317 B</td>
+      </tr>
+      
+      <tr>
+        <td><a href="http://rest.vulnweb.com/docs" target="_blank">http://rest.vulnweb.com/docs</a></td>
+        <td>
+          <span class="badge badge-Info">
+            301
+          </span>
+        </td>
+        <td>319 B</td>
+      </tr>
+      
+      <tr>
+        <td><a href="http://rest.vulnweb.com/files" target="_blank">http://rest.vulnweb.com/files</a></td>
+        <td>
+          <span class="badge badge-Info">
+            301
+          </span>
+        </td>
+        <td>320 B</td>
+      </tr>
+      
+      <tr>
+        <td><a href="http://rest.vulnweb.com/images" target="_blank">http://rest.vulnweb.com/images</a></td>
+        <td>
+          <span class="badge badge-Info">
+            301
+          </span>
+        </td>
+        <td>321 B</td>
+      </tr>
+      
+      <tr>
+        <td><a href="http://rest.vulnweb.com/vendor" target="_blank">http://rest.vulnweb.com/vendor</a></td>
+        <td>
+          <span class="badge badge-Info">
+            301
+          </span>
+        </td>
+        <td>321 B</td>
+      </tr>
+      
+    </table>
+    
+  </div>
+
+  <!-- Crawled Pages -->
+  <div class="card">
+    <div class="card-title"><span class="icon">🕷</span> Crawled Pages (3)</div>
+    
+    <table>
+      <tr><th>URL</th><th>Title</th><th>Status</th><th>Forms</th></tr>
+      
+      <tr>
+        <td><a href="http://rest.vulnweb.com/docs/" target="_blank">http://rest.vulnweb.com/docs/</a></td>
+        <td>Loading...</td>
+        <td>200</td>
+        <td>0</td>
+      </tr>
+      
+      <tr>
+        <td><a href="http://rest.vulnweb.com/docs/vendor/require.min.js" target="_blank">http://rest.vulnweb.com/docs/vendor/require.min.js</a></td>
+        <td></td>
+        <td>200</td>
+        <td>0</td>
+      </tr>
+      
+      <tr>
+        <td><a href="http://rest.vulnweb.com/docs/vendor/polyfill.js" target="_blank">http://rest.vulnweb.com/docs/vendor/polyfill.js</a></td>
+        <td></td>
+        <td>200</td>
+        <td>0</td>
+      </tr>
+      
+    </table>
+    
+  </div>
+
+  <!-- Login Forms -->
+  
+
+  <!-- Parameters -->
+  
+
+  <!-- ── Remediation Summary ────────────────────────────────────────────────── -->
+  <div id="remediation"></div>
+  <h2 class="section-title">Remediation Summary</h2>
+  
+  
+  
+  <div class="card">
+    <div class="card-title">
+      <span class="badge badge-High">High</span>
+      &nbsp; Missing Strict-Transport-Security
+    </div>
+    <div class="remediation-box">
+      <strong>🔧 Recommended Fix</strong>
+      Add: Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+    </div>
+  </div>
+  
+  <div class="card">
+    <div class="card-title">
+      <span class="badge badge-High">High</span>
+      &nbsp; Missing Content-Security-Policy
+    </div>
+    <div class="remediation-box">
+      <strong>🔧 Recommended Fix</strong>
+      Define a strict CSP policy. Example: Content-Security-Policy: default-src 'self'
+    </div>
+  </div>
+  
+  <div class="card">
+    <div class="card-title">
+      <span class="badge badge-High">High</span>
+      &nbsp; Exposed File: db.sql
+    </div>
+    <div class="remediation-box">
+      <strong>🔧 Recommended Fix</strong>
+      Restrict access to 'db.sql'. Add deny rules in .htaccess or server config. Remove sensitive files from publicly accessible directories.
+    </div>
+  </div>
+  
+  <div class="card">
+    <div class="card-title">
+      <span class="badge badge-Medium">Medium</span>
+      &nbsp; Missing X-Frame-Options
+    </div>
+    <div class="remediation-box">
+      <strong>🔧 Recommended Fix</strong>
+      Add: X-Frame-Options: DENY  or  SAMEORIGIN
+    </div>
+  </div>
+  
+  <div class="card">
+    <div class="card-title">
+      <span class="badge badge-Medium">Medium</span>
+      &nbsp; Exposed File: info.php
+    </div>
+    <div class="remediation-box">
+      <strong>🔧 Recommended Fix</strong>
+      Restrict access to 'info.php'. Add deny rules in .htaccess or server config. Remove sensitive files from publicly accessible directories.
+    </div>
+  </div>
+  
+  <div class="card">
+    <div class="card-title">
+      <span class="badge badge-Low">Low</span>
+      &nbsp; Missing X-Content-Type-Options
+    </div>
+    <div class="remediation-box">
+      <strong>🔧 Recommended Fix</strong>
+      Add: X-Content-Type-Options: nosniff
+    </div>
+  </div>
+  
+  <div class="card">
+    <div class="card-title">
+      <span class="badge badge-Low">Low</span>
+      &nbsp; Missing X-XSS-Protection
+    </div>
+    <div class="remediation-box">
+      <strong>🔧 Recommended Fix</strong>
+      Add: X-XSS-Protection: 1; mode=block
+    </div>
+  </div>
+  
+  <div class="card">
+    <div class="card-title">
+      <span class="badge badge-Low">Low</span>
+      &nbsp; Missing Referrer-Policy
+    </div>
+    <div class="remediation-box">
+      <strong>🔧 Recommended Fix</strong>
+      Add: Referrer-Policy: strict-origin-when-cross-origin
+    </div>
+  </div>
+  
+  <div class="card">
+    <div class="card-title">
+      <span class="badge badge-Low">Low</span>
+      &nbsp; Missing Permissions-Policy
+    </div>
+    <div class="remediation-box">
+      <strong>🔧 Recommended Fix</strong>
+      Add: Permissions-Policy: geolocation=(), microphone=(), camera=()
+    </div>
+  </div>
+  
+  <div class="card">
+    <div class="card-title">
+      <span class="badge badge-Low">Low</span>
+      &nbsp; Information-Leaking Header: Server
+    </div>
+    <div class="remediation-box">
+      <strong>🔧 Recommended Fix</strong>
+      Remove or obfuscate the 'Server' response header to prevent server technology disclosure.
+    </div>
+  </div>
+  
+  <div class="card">
+    <div class="card-title">
+      <span class="badge badge-Low">Low</span>
+      &nbsp; Information-Leaking Header: X-Powered-By
+    </div>
+    <div class="remediation-box">
+      <strong>🔧 Recommended Fix</strong>
+      Remove or obfuscate the 'X-Powered-By' response header to prevent server technology disclosure.
+    </div>
+  </div>
+  
+  <div class="card">
+    <div class="card-title">
+      <span class="badge badge-Low">Low</span>
+      &nbsp; Server Banner Disclosure: Apache/2.4.25 (Debian)
+    </div>
+    <div class="remediation-box">
+      <strong>🔧 Recommended Fix</strong>
+      Configure your web server to suppress or obscure the Server header.
+    </div>
+  </div>
+  
+  
+
+</div><!-- /container -->
+
+<!-- ── Footer ─────────────────────────────────────────────────────────────── -->
+<div class="footer">
+  Generated by <strong>PhantomScan v1.0.0</strong> &nbsp;|&nbsp;
+  For authorized security testing only &nbsp;|&nbsp;
+  2026-02-28 16:59:58
+</div>
+
+<script>
+  // Toggle vuln detail panels
+  function toggleVuln(idx) {
+    const body   = document.getElementById('vuln-body-' + idx);
+    const toggle = document.getElementById('toggle-' + idx);
+    if (body.classList.contains('open')) {
+      body.classList.remove('open');
+      toggle.textContent = '▼';
+    } else {
+      body.classList.add('open');
+      toggle.textContent = '▲';
+    }
+  }
+  // Smooth nav
+  document.querySelectorAll('.nav a').forEach(link => {
+    link.addEventListener('click', e => {
+      document.querySelectorAll('.nav a').forEach(l => l.classList.remove('active'));
+      link.classList.add('active');
+    });
+  });
+  // Auto-open first vuln
+  const first = document.getElementById('vuln-body-1');
+  const ft    = document.getElementById('toggle-1');
+  if (first) { first.classList.add('open'); if(ft) ft.textContent='▲'; }
+</script>
+</body>
+</html>

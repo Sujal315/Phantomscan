@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PhantomScan — VAPT Report: http://testphp.vulnweb.com</title>
+  <style>
+    /* ── Reset & Base ────────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:       #0d0f14;
+      --surface:  #161921;
+      --border:   #252a35;
+      --accent:   #7c3aed;
+      --accent2:  #06b6d4;
+      --text:     #e2e8f0;
+      --muted:    #64748b;
+      --crit:     #ef4444;
+      --high:     #f97316;
+      --med:      #eab308;
+      --low:      #22d3ee;
+      --info:     #94a3b8;
+      --ok:       #22c55e;
+      --radius:   10px;
+      --shadow:   0 4px 24px rgba(0,0,0,.4);
+    }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    a { color: var(--accent2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: 'Consolas', 'Fira Code', monospace;
+      font-size: .85em;
+      background: #1e2433;
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: var(--accent2);
+    }
+
+    /* ── Header ─────────────────────────────────────────────────────────── */
+    .header {
+      background: linear-gradient(135deg, #1a0844 0%, #0c1a3a 50%, #0d1f2d 100%);
+      border-bottom: 2px solid var(--accent);
+      padding: 40px 48px 32px;
+      position: relative;
+      overflow: hidden;
+    }
+    .header::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at 80% 0%, rgba(124,58,237,.15) 0%, transparent 60%);
+    }
+    .header-inner { position: relative; z-index: 1; }
+    .logo {
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      background: linear-gradient(90deg, #a78bfa, #38bdf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .logo span { color: #f97316; -webkit-text-fill-color: #f97316; }
+    .tagline { color: var(--muted); font-size: .9rem; margin-top: 2px; }
+    .header-meta {
+      display: flex;
+      gap: 32px;
+      margin-top: 24px;
+      flex-wrap: wrap;
+    }
+    .header-meta-item { display: flex; flex-direction: column; gap: 2px; }
+    .header-meta-label { font-size: .7rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+    .header-meta-value { font-size: .95rem; font-weight: 600; color: var(--text); }
+
+    /* ── Navigation Tabs ─────────────────────────────────────────────────── */
+    .nav {
+      display: flex;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 48px;
+      gap: 4px;
+      overflow-x: auto;
+    }
+    .nav a {
+      display: block;
+      padding: 14px 20px;
+      font-size: .875rem;
+      font-weight: 500;
+      color: var(--muted);
+      border-bottom: 2px solid transparent;
+      white-space: nowrap;
+      transition: color .2s, border-color .2s;
+    }
+    .nav a:hover,
+    .nav a.active {
+      color: var(--text);
+      border-bottom-color: var(--accent);
+      text-decoration: none;
+    }
+
+    /* ── Layout ──────────────────────────────────────────────────────────── */
+    .container { max-width: 1300px; margin: 0 auto; padding: 40px 48px; }
+
+    /* ── Cards ───────────────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      box-shadow: var(--shadow);
+      margin-bottom: 24px;
+    }
+    .card-title {
+      font-size: 1rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .8px;
+      color: var(--muted);
+      margin-bottom: 20px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-title .icon { font-size: 1.1rem; }
+
+    /* ── Risk Score ──────────────────────────────────────────────────────── */
+    .risk-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 32px;
+      align-items: center;
+    }
+    .risk-circle {
+      width: 140px;
+      height: 140px;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border: 6px solid var(--risk-color, var(--accent));
+      box-shadow: 0 0 30px rgba(var(--risk-glow, 124,58,237), .35);
+    }
+    .risk-score-num {
+      font-size: 2.6rem;
+      font-weight: 800;
+      line-height: 1;
+      color: var(--risk-color, var(--accent));
+    }
+    .risk-score-label {
+      font-size: .7rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--muted);
+    }
+    .risk-level-badge {
+      display: inline-block;
+      padding: 6px 18px;
+      border-radius: 999px;
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+    .sev-bars { display: flex; flex-direction: column; gap: 10px; }
+    .sev-bar-row { display: flex; align-items: center; gap: 12px; font-size: .875rem; }
+    .sev-bar-label { width: 70px; color: var(--muted); }
+    .sev-bar-track { flex: 1; height: 8px; background: var(--border); border-radius: 99px; overflow: hidden; }
+    .sev-bar-fill  { height: 100%; border-radius: 99px; }
+    .sev-bar-count { width: 30px; text-align: right; font-weight: 600; }
+
+    /* ── Info Grid ───────────────────────────────────────────────────────── */
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 16px;
+    }
+    .info-item { display: flex; flex-direction: column; gap: 3px; }
+    .info-label { font-size: .7rem; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); }
+    .info-value { font-size: .9rem; color: var(--text); word-break: break-all; }
+
+    /* ── Section Titles ──────────────────────────────────────────────────── */
+    .section-title {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--text);
+      margin: 40px 0 20px;
+      padding-left: 14px;
+      border-left: 3px solid var(--accent);
+    }
+
+    /* ── Severity Badges ─────────────────────────────────────────────────── */
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: .73rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+    }
+    .badge-Critical { background: rgba(239,68,68,.2);  color: var(--crit); border: 1px solid rgba(239,68,68,.4); }
+    .badge-High     { background: rgba(249,115,22,.2); color: var(--high); border: 1px solid rgba(249,115,22,.4); }
+    .badge-Medium   { background: rgba(234,179,8,.2);  color: var(--med);  border: 1px solid rgba(234,179,8,.4); }
+    .badge-Low      { background: rgba(34,211,238,.15);color: var(--low);  border: 1px solid rgba(34,211,238,.3); }
+    .badge-Info     { background: rgba(148,163,184,.1);color: var(--info); border: 1px solid rgba(148,163,184,.2); }
+
+    /* ── Vulnerability Cards ─────────────────────────────────────────────── */
+    .vuln-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 16px;
+      overflow: hidden;
+      transition: box-shadow .2s;
+    }
+    .vuln-card:hover { box-shadow: 0 0 0 1px var(--accent), var(--shadow); }
+    .vuln-header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 16px 20px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .vuln-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: .78rem;
+      font-weight: 700;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .vuln-title { flex: 1; font-weight: 600; font-size: .95rem; }
+    .vuln-category { font-size: .8rem; color: var(--muted); }
+    .vuln-toggle { color: var(--muted); font-size: .8rem; }
+    .vuln-body { display: none; padding: 0 20px 20px; }
+    .vuln-body.open { display: block; }
+    .vuln-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    .vuln-detail { display: flex; flex-direction: column; gap: 4px; }
+    .vuln-detail-label { font-size: .68rem; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+    .vuln-detail-value {
+      font-size: .875rem;
+      background: #1e2433;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      word-break: break-all;
+    }
+    .remediation-box {
+      background: rgba(6,182,212,.05);
+      border: 1px solid rgba(6,182,212,.2);
+      border-radius: 6px;
+      padding: 12px 16px;
+      font-size: .875rem;
+      color: var(--accent2);
+      margin-top: 12px;
+    }
+    .remediation-box strong { display: block; margin-bottom: 4px; color: var(--accent2); }
+
+    /* ── Tables ──────────────────────────────────────────────────────────── */
+    table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+    th {
+      text-align: left;
+      padding: 10px 14px;
+      color: var(--muted);
+      font-size: .72rem;
+      text-transform: uppercase;
+      letter-spacing: .6px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255,255,255,.02);
+    }
+    td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      color: var(--text);
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,.02); }
+
+    /* ── Tags ────────────────────────────────────────────────────────────── */
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: .75rem;
+      background: rgba(124,58,237,.15);
+      color: #a78bfa;
+      border: 1px solid rgba(124,58,237,.25);
+      margin: 2px;
+    }
+
+    /* ── DNS Records ─────────────────────────────────────────────────────── */
+    .dns-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+    .dns-card { background: #1a1f2e; border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+    .dns-type { font-size: .72rem; text-transform: uppercase; letter-spacing: 1px; color: var(--accent2); font-weight: 700; margin-bottom: 8px; }
+    .dns-record { font-size: .82rem; color: var(--muted); margin: 3px 0; font-family: monospace; }
+
+    /* ── Port scan status ────────────────────────────────────────────────── */
+    .port-open   { color: var(--ok); font-weight: 600; }
+    .port-closed { color: var(--muted); }
+
+    /* ── Exec Summary ────────────────────────────────────────────────────── */
+    .exec-para { color: #94a3b8; line-height: 1.8; margin-bottom: 12px; }
+
+    /* ── Footer ──────────────────────────────────────────────────────────── */
+    .footer {
+      text-align: center;
+      padding: 32px;
+      color: var(--muted);
+      font-size: .8rem;
+      border-top: 1px solid var(--border);
+      margin-top: 60px;
+    }
+    .footer strong { color: var(--accent); }
+
+    /* ── Responsive ──────────────────────────────────────────────────────── */
+    @media (max-width: 768px) {
+      .container { padding: 24px 20px; }
+      .header { padding: 28px 20px; }
+      .nav { padding: 0 20px; }
+      .risk-grid { grid-template-columns: 1fr; }
+      .vuln-detail-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Header ─────────────────────────────────────────────────────────────── -->
+<div class="header">
+  <div class="header-inner">
+    <div class="logo">Phantom<span>Scan</span></div>
+    <div class="tagline">Professional Web Application VAPT Report</div>
+    <div class="header-meta">
+      <div class="header-meta-item">
+        <span class="header-meta-label">Target</span>
+        <span class="header-meta-value">http://testphp.vulnweb.com</span>
+      </div>
+      <div class="header-meta-item">
+        <span class="header-meta-label">Domain</span>
+        <span class="header-meta-value">testphp.vulnweb.com</span>
+      </div>
+      <div class="header-meta-item">
+        <span class="header-meta-label">Scan Date</span>
+        <span class="header-meta-value">2026-02-24 18:14:51</span>
+      </div>
+      <div class="header-meta-item">
+        <span class="header-meta-label">Duration</span>
+        <span class="header-meta-value">0m 18s</span>
+      </div>
+      <div class="header-meta-item">
+        <span class="header-meta-label">Total Findings</span>
+        <span class="header-meta-value">0</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Navigation ─────────────────────────────────────────────────────────── -->
+<nav class="nav">
+  <a href="#executive-summary" class="active">Executive Summary</a>
+  <a href="#risk-score">Risk Score</a>
+  <a href="#vulnerabilities">Vulnerabilities</a>
+  <a href="#recon">Reconnaissance</a>
+  <a href="#enumeration">Enumeration</a>
+  <a href="#remediation">Remediation</a>
+</nav>
+
+<div class="container">
+
+  <!-- ── Executive Summary ────────────────────────────────────────────────── -->
+  <div id="executive-summary"></div>
+  <h2 class="section-title">Executive Summary</h2>
+  <div class="card">
+    <p class="exec-para">
+      This report presents the findings of an automated Vulnerability Assessment &amp; Penetration Test (VAPT)
+      performed against <strong>http://testphp.vulnweb.com</strong> using PhantomScan v1.0.0 on <strong>2026-02-24 18:14:51</strong>.
+      The assessment covered three phases: Reconnaissance, Enumeration, and Vulnerability Analysis.
+    </p>
+    <p class="exec-para">
+      A total of <strong>0 findings</strong> were identified,
+      with <strong style="color:var(--crit)">0 Critical</strong>,
+      <strong style="color:var(--high)">0 High</strong>,
+      <strong style="color:var(--med)">0 Medium</strong>,
+      <strong style="color:var(--low)">0 Low</strong>, and
+      <strong style="color:var(--info)">0 Informational</strong> severity issues.
+      The overall risk rating is <strong>Low</strong> with a score of 0/100.
+    </p>
+    <p class="exec-para">
+      <strong>⚠ Legal Notice:</strong> This report was generated for authorized security testing only.
+      Unauthorized use of this tool against systems you do not own or have explicit permission to test is illegal.
+    </p>
+  </div>
+
+  <!-- ── Risk Score ────────────────────────────────────────────────────────── -->
+  <div id="risk-score"></div>
+  <h2 class="section-title">Risk Score</h2>
+  <div class="card">
+    
+    
+    <div class="risk-grid">
+      <div class="risk-circle" style="--risk-color: #22d3ee; border-color: #22d3ee; box-shadow: 0 0 30px #22d3ee44;">
+        <div class="risk-score-num" style="color:#22d3ee">0</div>
+        <div class="risk-score-label">/ 100</div>
+      </div>
+      <div>
+        <span class="risk-level-badge badge badge-Low">Low Risk</span>
+        <div class="sev-bars">
+          
+          
+          
+          <div class="sev-bar-row">
+            <span class="sev-bar-label">Critical</span>
+            <div class="sev-bar-track">
+              
+              <div class="sev-bar-fill" style="width: 2%; background: #ef4444;"></div>
+            </div>
+            <span class="sev-bar-count" style="color:#ef4444">0</span>
+          </div>
+          
+          
+          <div class="sev-bar-row">
+            <span class="sev-bar-label">High</span>
+            <div class="sev-bar-track">
+              
+              <div class="sev-bar-fill" style="width: 2%; background: #f97316;"></div>
+            </div>
+            <span class="sev-bar-count" style="color:#f97316">0</span>
+          </div>
+          
+          
+          <div class="sev-bar-row">
+            <span class="sev-bar-label">Medium</span>
+            <div class="sev-bar-track">
+              
+              <div class="sev-bar-fill" style="width: 2%; background: #eab308;"></div>
+            </div>
+            <span class="sev-bar-count" style="color:#eab308">0</span>
+          </div>
+          
+          
+          <div class="sev-bar-row">
+            <span class="sev-bar-label">Low</span>
+            <div class="sev-bar-track">
+              
+              <div class="sev-bar-fill" style="width: 2%; background: #22d3ee;"></div>
+            </div>
+            <span class="sev-bar-count" style="color:#22d3ee">0</span>
+          </div>
+          
+          
+          <div class="sev-bar-row">
+            <span class="sev-bar-label">Info</span>
+            <div class="sev-bar-track">
+              
+              <div class="sev-bar-fill" style="width: 2%; background: #64748b;"></div>
+            </div>
+            <span class="sev-bar-count" style="color:#64748b">0</span>
+          </div>
+          
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Vulnerabilities ───────────────────────────────────────────────────── -->
+  <div id="vulnerabilities"></div>
+  <h2 class="section-title">Vulnerability Findings (0)</h2>
+
+  
+    <div class="card"><p style="color:var(--ok);">✔ No vulnerabilities detected during this scan.</p></div>
+  
+
+  <!-- ── Reconnaissance ────────────────────────────────────────────────────── -->
+  <div id="recon"></div>
+  <h2 class="section-title">Phase 1 — Reconnaissance</h2>
+
+  <!-- WHOIS -->
+  <div class="card">
+    <div class="card-title"><span class="icon">🔍</span> WHOIS Information</div>
+    <div class="info-grid">
+      
+      
+      <div class="info-item">
+        <span class="info-label">Registrar</span>
+        <span class="info-value">Gandi SAS</span>
+      </div>
+      
+      
+      
+      <div class="info-item">
+        <span class="info-label">Creation Date</span>
+        <span class="info-value">2010-06-14</span>
+      </div>
+      
+      
+      
+      <div class="info-item">
+        <span class="info-label">Expiration Date</span>
+        <span class="info-value">2027-06-14</span>
+      </div>
+      
+      
+      
+      <div class="info-item">
+        <span class="info-label">Updated Date</span>
+        <span class="info-value">2025-11-17</span>
+      </div>
+      
+      
+      
+      <div class="info-item">
+        <span class="info-label">Name Servers</span>
+        <span class="info-value">ns-105-a.gandi.net, ns-11-b.gandi.net, ns-140-c.gandi.net</span>
+      </div>
+      
+      
+      
+      
+      
+      <div class="info-item">
+        <span class="info-label">Emails</span>
+        <span class="info-value">abuse@support.gandi.net</span>
+      </div>
+      
+      
+      
+      
+      
+      
+      
+    </div>
+  </div>
+
+  <!-- DNS -->
+  <div class="card">
+    <div class="card-title"><span class="icon">🌐</span> DNS Records</div>
+    <div class="dns-grid">
+      
+      
+      <div class="dns-card">
+        <div class="dns-type">A</div>
+        <div class="dns-record">44.228.249.3</div>
+      </div>
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      <div class="dns-card">
+        <div class="dns-type">TXT</div>
+        <div class="dns-record">google-site-verification:toEctYsulNIxgraKk7H3z58PCyz2IOCc36pIupEPmYQ</div>
+      </div>
+      
+      
+      
+      
+      
+      
+    </div>
+  </div>
+
+  <!-- Subdomains -->
+  <div class="card">
+    <div class="card-title"><span class="icon">📡</span> Subdomains Discovered (0)</div>
+    
+    <p style="color:var(--muted)">No subdomains discovered</p>
+    
+  </div>
+
+  <!-- Technologies -->
+  <div class="card">
+    <div class="card-title"><span class="icon">⚙</span> Detected Technologies</div>
+    
+      <span class="tag">PHP</span><span class="tag">Nginx</span>
+    
+  </div>
+
+  <!-- SSL -->
+  
+  <div class="card">
+    <div class="card-title"><span class="icon">🔒</span> SSL/TLS Certificate</div>
+    <div class="info-grid">
+      
+      
+      <div class="info-item"><span class="info-label">Days Left</span><span class="info-value" style="color:var(--crit)">0</span></div>
+      
+    </div>
+  </div>
+  
+
+  <!-- HTTP Headers -->
+  <div class="card">
+    <div class="card-title"><span class="icon">📋</span> HTTP Response Headers</div>
+    <table>
+      <tr><th>Header</th><th>Value</th></tr>
+      
+      <tr><td><code>Connection</code></td><td>close</td></tr>
+      
+      <tr><td><code>Content-Encoding</code></td><td>gzip</td></tr>
+      
+      <tr><td><code>Content-Type</code></td><td>text/html; charset=UTF-8</td></tr>
+      
+      <tr><td><code>Date</code></td><td>Tue, 24 Feb 2026 12:45:04 GMT</td></tr>
+      
+      <tr><td><code>Server</code></td><td>nginx/1.19.0</td></tr>
+      
+      <tr><td><code>Transfer-Encoding</code></td><td>chunked</td></tr>
+      
+      <tr><td><code>X-Powered-By</code></td><td>PHP/5.6.40-38+ubuntu20.04.1+deb.sury.org+1</td></tr>
+      
+    </table>
+  </div>
+
+  <!-- ── Enumeration ────────────────────────────────────────────────────────── -->
+  <div id="enumeration"></div>
+  <h2 class="section-title">Phase 2 — Enumeration</h2>
+
+  <!-- Open Ports -->
+  <div class="card">
+    <div class="card-title"><span class="icon">🔌</span> Open Ports (0)</div>
+    
+    <p style="color:var(--muted)">No open ports found in common range</p>
+    
+  </div>
+
+  <!-- Directories -->
+  <div class="card">
+    <div class="card-title"><span class="icon">📂</span> Discovered Paths (0)</div>
+    
+    <p style="color:var(--muted)">No directories found</p>
+    
+  </div>
+
+  <!-- Crawled Pages -->
+  <div class="card">
+    <div class="card-title"><span class="icon">🕷</span> Crawled Pages (0)</div>
+    
+    <p style="color:var(--muted)">No pages crawled</p>
+    
+  </div>
+
+  <!-- Login Forms -->
+  
+
+  <!-- Parameters -->
+  
+
+  <!-- ── Remediation Summary ────────────────────────────────────────────────── -->
+  <div id="remediation"></div>
+  <h2 class="section-title">Remediation Summary</h2>
+  
+  <div class="card"><p style="color:var(--ok)">✔ No remediation required</p></div>
+  
+
+</div><!-- /container -->
+
+<!-- ── Footer ─────────────────────────────────────────────────────────────── -->
+<div class="footer">
+  Generated by <strong>PhantomScan v1.0.0</strong> &nbsp;|&nbsp;
+  For authorized security testing only &nbsp;|&nbsp;
+  2026-02-24 18:14:51
+</div>
+
+<script>
+  // Toggle vuln detail panels
+  function toggleVuln(idx) {
+    const body   = document.getElementById('vuln-body-' + idx);
+    const toggle = document.getElementById('toggle-' + idx);
+    if (body.classList.contains('open')) {
+      body.classList.remove('open');
+      toggle.textContent = '▼';
+    } else {
+      body.classList.add('open');
+      toggle.textContent = '▲';
+    }
+  }
+  // Smooth nav
+  document.querySelectorAll('.nav a').forEach(link => {
+    link.addEventListener('click', e => {
+      document.querySelectorAll('.nav a').forEach(l => l.classList.remove('active'));
+      link.classList.add('active');
+    });
+  });
+  // Auto-open first vuln
+  const first = document.getElementById('vuln-body-1');
+  const ft    = document.getElementById('toggle-1');
+  if (first) { first.classList.add('open'); if(ft) ft.textContent='▲'; }
+</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+--- modules/enum.py
++++ modules/enum.py
+@@ -165,11 +165,22 @@
+     try:
+         # Run hakrawler to discover URLs
+         hak_proc = subprocess.run(
+-            ["hakrawler", "-url", target_url, "-depth
++            ["hakrawler", "-url", target_url, "-depth", "2", "-plain"],
++            capture_output=True,
++            text=True,
++            timeout=timeout
++        )
++        
++        urls = [u.strip() for u in hak_proc.stdout.splitlines() if u.strip()]
++        if not urls:
++            log_dim("No URLs discovered by hakrawler")
++            return []
++            
++        log_success(f"Hakrawler found {len(urls)} URLs. Probing with httpx...")
+ 
+ 
+ # =============================================================================
